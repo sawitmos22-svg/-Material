@@ -455,6 +455,25 @@ function insert_material(array $data): void
     $statement->execute(array_map(static fn(string $field) => $data[$field] ?? null, $fields));
 }
 
+function update_material_record(int $id, array $data): bool
+{
+    $fields = array_merge(
+        ['material_code', 'material_name', 'standard', 'material_type', 'description'],
+        CHEMICAL_FIELDS,
+        ['tensile_strength', 'yield_strength', 'elongation', 'heat_treatment', 'hardness', 'test_results', 'source_note']
+    );
+    $exists = db()->prepare('SELECT 1 FROM materials WHERE id = ?');
+    $exists->execute([$id]);
+    if (!$exists->fetchColumn()) {
+        return false;
+    }
+    $assignments = array_map(static fn(string $field): string => $field . ' = ?', $fields);
+    $statement = db()->prepare('UPDATE materials SET ' . implode(', ', $assignments) . ' WHERE id = ?');
+    $values = array_map(static fn(string $field) => $data[$field] ?? null, $fields);
+    $statement->execute(array_merge($values, [$id]));
+    return true;
+}
+
 function delete_material_record(int $id): bool
 {
     $statement = db()->prepare('DELETE FROM materials WHERE id = ?');
