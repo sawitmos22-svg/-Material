@@ -1,12 +1,23 @@
+# Material Finder (PHP) - Apache / Plesk
 Options -Indexes
+DirectoryIndex index.php
+AddDefaultCharset UTF-8
 
-<FilesMatch "^(?:\.env(?:\..*)?|\.gitignore|README\.md|materials\.db(?:-(?:journal|wal|shm))?|.*\.sql(?:\.gz)?)$">
-    Require all denied
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  # ห้ามเข้าถึงโฟลเดอร์ app/ (config, โค้ด, เทมเพลต) จากเว็บโดยตรง
+  RewriteRule ^app(/|$) - [F,L]
+  # ห้ามเปิดไฟล์ซ่อน เช่น .env, .git
+  RewriteRule (^|/)\. - [F,L]
+
+  # ไฟล์ที่มีอยู่จริง (เช่น static/style.css) ให้ส่งตรง
+  RewriteCond %{REQUEST_FILENAME} -f
+  RewriteRule ^ - [L]
+
+  # ทุก URL อื่น (/database, /compare, /materials/5/substitutes, /api/materials ...) ส่งเข้า index.php
+  RewriteRule ^ index.php [QSA,L]
+</IfModule>
+
+<FilesMatch "\.(sql|env|md|log|ini|sqlite|db)$">
+  Require all denied
 </FilesMatch>
-
-RewriteEngine On
-RewriteRule ^\.git(/|$) - [F,L]
-RewriteRule ^database/?$ index.php [QSA,L]
-RewriteCond %{REQUEST_FILENAME} !-f
-RewriteCond %{REQUEST_FILENAME} !-d
-RewriteRule ^ index.php [QSA,L]
