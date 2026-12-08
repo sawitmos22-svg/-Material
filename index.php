@@ -252,7 +252,7 @@ function render_material_table(array $context, string $returnTo, bool $database 
         <td><?= e($material['carbon'] ?: '—') ?></td><td><?= e($material['silicon'] ?: '—') ?></td><td><?= e($material['manganese'] ?: '—') ?></td><td><?= e($material['chromium'] ?: '—') ?></td><td><?= e($material['nickel'] ?: '—') ?></td>
         <td><span class="badge badge-primary badge-outline pill"><?= e($material['material_type'] ?: 'ไม่ระบุ') ?></span></td>
         <td><a class="btn btn-ghost btn-sm button small" href="<?= e(url_for($path, array_merge(query_url_parameters($context), ['selected' => $material['id'], 'page' => $context['page']])) . ($database ? '#details' : '#result-details')) ?>">ดูรายละเอียด</a></td>
-        <?php if ($database): ?><td><button class="btn btn-error btn-sm danger small" type="submit" form="delete-material-<?= (int)$material['id'] ?>" aria-label="ลบ <?= e($material['material_code']) ?>">ลบ</button></td><?php endif; ?>
+        <?php if ($database): ?><td><a class="btn btn-outline btn-sm button small" href="<?= e(url_for('/database', array_merge(query_url_parameters($context), ['edit_id' => (int)$material['id']]))) ?>">แก้ไข</a> <button class="btn btn-error btn-sm danger small" type="submit" form="delete-material-<?= (int)$material['id'] ?>" aria-label="ลบ <?= e($material['material_code']) ?>">ลบ</button></td><?php endif; ?>
       </tr>
     <?php endforeach; else: ?>
       <tr><td colspan="<?= $columnCount ?>" class="empty"><?= $database ? 'ไม่พบข้อมูล ลองเปลี่ยนคำค้นหา หรือเพิ่มวัสดุใหม่' : 'ไม่พบข้อมูล ลองเปลี่ยนคำค้นหาหรือเงื่อนไข' ?></td></tr>
@@ -298,6 +298,33 @@ function render_add_material_form(): void
     <label class="wide">แหล่งอ้างอิง / หมายเหตุ<input name="source_note"></label>
   </div>
   <button class="btn btn-primary primary">บันทึกวัสดุ</button>
+</form>
+<?php
+}
+
+function render_edit_material_form(array $material): void
+{
+    ?>
+<form class="panel card add-form" method="post" action="<?= e(route_url('/materials/' . (int)$material['id'] . '/edit')) ?>">
+  <?= csrf_input() ?>
+  <h2>แก้ไขข้อมูลวัสดุ: <?= e($material['material_code']) ?></h2>
+  <div class="form-grid">
+    <label>รหัสวัสดุ *<input name="material_code" required value="<?= e($material['material_code'] ?? '') ?>"></label>
+    <label>ชื่อวัสดุ *<input name="material_name" required value="<?= e($material['material_name'] ?? '') ?>"></label>
+    <label>มาตรฐาน<input name="standard" value="<?= e($material['standard'] ?? '') ?>"></label>
+    <label>ประเภท<select name="material_type"><?php foreach (['Carbon Steel', 'Alloy Steel', 'Stainless Steel', 'Other'] as $type): ?><option value="<?= e($type) ?>" <?= ($material['material_type'] ?? '') === $type ? 'selected' : '' ?>><?= e($type) ?></option><?php endforeach; ?></select></label>
+    <?php foreach (CHEMICAL_FIELDS as $field): ?><label><?= e(ucwords(str_replace('_', ' ', $field))) ?><input name="<?= e($field) ?>" value="<?= e($material[$field] ?? '') ?>"></label><?php endforeach; ?>
+    <label>Tensile strength<input name="tensile_strength" value="<?= e($material['tensile_strength'] ?? '') ?>"></label>
+    <label>Yield strength<input name="yield_strength" value="<?= e($material['yield_strength'] ?? '') ?>"></label>
+    <label>Elongation<input name="elongation" value="<?= e($material['elongation'] ?? '') ?>"></label>
+    <label>Hardness<input name="hardness" value="<?= e($material['hardness'] ?? '') ?>"></label>
+    <label class="wide">Heat treatment<input name="heat_treatment" value="<?= e($material['heat_treatment'] ?? '') ?>"></label>
+    <label class="wide">ผลทดสอบจาก MTC<textarea name="test_results" rows="4"><?= e($material['test_results'] ?? '') ?></textarea></label>
+    <label class="wide">คำอธิบาย<textarea name="description" rows="3"><?= e($material['description'] ?? '') ?></textarea></label>
+    <label class="wide">แหล่งอ้างอิง / หมายเหตุ<textarea name="source_note" rows="3"><?= e($material['source_note'] ?? '') ?></textarea></label>
+  </div>
+  <button class="btn btn-primary primary">บันทึกการแก้ไข</button>
+  <a class="btn btn-outline button secondary" href="<?= e(route_url('/database')) ?>">ยกเลิก</a>
 </form>
 <?php
 }
@@ -365,6 +392,15 @@ function render_search_page(): void
 function render_database_page(): void
 {
     $context = query_context();
+    $editMaterial = null;
+    $editId = filter_var($_GET['edit_id'] ?? null, FILTER_VALIDATE_INT);
+    if ($editId !== false && $editId !== null && $editId > 0) {
+        $editRows = fetch_materials_by_ids([$editId]);
+        $editMaterial = $editRows[0] ?? null;
+        if ($editMaterial === null) {
+            flash('ไม่พบวัสดุที่ต้องการแก้ไข', 'error');
+        }
+    }
     page_start('ฐานข้อมูลวัสดุ | Material Finder', 'ฐานข้อมูลวัสดุ', 'database');
     ?>
 <main class="layout">
@@ -397,6 +433,7 @@ function render_database_page(): void
       <div class="section-head"><div><h1>ผลการค้นหา</h1><p>พบ <?= (int)$context['total_materials'] ?> รายการ • แสดง <?= (int)$context['first_result'] ?>–<?= (int)$context['last_result'] ?></p></div>
         <button class="btn btn-primary primary" type="button" onclick="document.getElementById('add-form').classList.toggle('hidden')">＋ เพิ่มวัสดุใหม่</button></div>
       <?php render_add_material_form(); ?>
+      <?php if ($editMaterial !== null): render_edit_material_form($editMaterial); endif; ?>
       <?php render_material_table($context, 'database', true); ?>
     </section>
     <?php if (!empty($context['selected'])): render_material_detail($context['selected'], $context['analysis_values'], 'database', true); endif; ?>
@@ -587,6 +624,34 @@ function handle_request(): void
             flash('ไม่สามารถเพิ่มข้อมูลวัสดุได้ กรุณาตรวจสอบรหัสซ้ำและการเชื่อมต่อฐานข้อมูล', 'error');
         }
         redirect_to(url_for('/database', ['q' => $data['material_code']]));
+    }
+    if (preg_match('#^/materials/(\d+)/edit$#', $path, $match) && $method === 'POST') {
+        $id = (int)$match[1];
+        $fields = array_merge(
+            ['material_code', 'material_name', 'standard', 'material_type', 'description'],
+            CHEMICAL_FIELDS,
+            ['tensile_strength', 'yield_strength', 'elongation', 'heat_treatment', 'hardness', 'test_results', 'source_note']
+        );
+        $data = [];
+        foreach ($fields as $field) {
+            $value = trim((string)($_POST[$field] ?? ''));
+            $data[$field] = $value === '' ? null : $value;
+        }
+        if (empty($data['material_code']) || empty($data['material_name'])) {
+            flash('กรุณากรอกรหัสวัสดุและชื่อวัสดุ', 'error');
+            redirect_to(url_for('/database', ['edit_id' => $id]));
+        }
+        try {
+            if (!update_material_record($id, $data)) {
+                flash('ไม่พบวัสดุที่ต้องการแก้ไข', 'error');
+                redirect_to('/database');
+            }
+            flash('บันทึกการแก้ไขข้อมูลวัสดุแล้ว', 'success');
+        } catch (PDOException $exception) {
+            flash('บันทึกไม่ได้ อาจมีรหัสวัสดุซ้ำหรือฐานข้อมูลขัดข้อง', 'error');
+            redirect_to(url_for('/database', ['edit_id' => $id]));
+        }
+        redirect_to(url_for('/database', ['q' => $data['material_code'], 'selected' => $id]));
     }
     if (preg_match('#^/materials/(\d+)/delete$#', $path, $match) && $method === 'POST') {
         if (!delete_material_record((int)$match[1])) {
